@@ -1,0 +1,89 @@
+
+services:
+
+  redis:
+    image: redis:7-alpine
+    container_name: hotel-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  temporal:
+    image: temporalio/temporal:latest
+    container_name: hotel-temporal
+    command:
+      - server
+      - start-dev
+      - --ip
+      - 0.0.0.0
+      - --db-filename
+      - /var/lib/temporal/temporal.db
+    ports:
+      - "7233:7233"
+      - "8233:8233"
+    volumes:
+      - temporal_data:/var/lib/temporal
+
+  temporal-ui:
+    image: temporalio/ui:latest
+    container_name: hotel-temporal-ui
+    depends_on:
+      - temporal
+    ports:
+      - "8080:8080"
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+
+  api:
+    build: .
+    container_name: hotel-api
+    command: ["node", "dist/server.js"]
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: 3000
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_NAMESPACE: default
+      TEMPORAL_TASK_QUEUE: hotel-offer-task-queue
+      REDIS_URL: redis://redis:6379
+      SUPPLIER_BASE_URL: http://api:3000
+      SUPPLIER_A_ENABLED: ${SUPPLIER_A_ENABLED:-true}
+      SUPPLIER_B_ENABLED: ${SUPPLIER_B_ENABLED:-true}
+    depends_on:
+      redis:
+        condition: service_healthy
+      temporal:
+        condition: service_started
+    restart: unless-stopped
+
+  worker:
+    build: .
+    container_name: hotel-worker
+    command: ["node", "dist/worker.js"]
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_NAMESPACE: default
+      TEMPORAL_TASK_QUEUE: hotel-offer-task-queue
+      REDIS_URL: redis://redis:6379
+      SUPPLIER_BASE_URL: http://api:3000
+      SUPPLIER_A_ENABLED: ${SUPPLIER_A_ENABLED:-true}
+      SUPPLIER_B_ENABLED: ${SUPPLIER_B_ENABLED:-true}
+    depends_on:
+      redis:
+        condition: service_healthy
+      temporal:
+        condition: service_started
+      api:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  redis_data:
+  temporal_data:

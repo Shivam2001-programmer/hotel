@@ -1,0 +1,99 @@
+
+{
+  "info": {
+    "name": "Hotel Offer Orchestrator",
+    "description": "Test hotel aggregation, Temporal workflow, Redis filtering and supplier health.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000"
+    }
+  ],
+  "item": [
+    {
+      "name": "Get Hotels - Delhi",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/hotels?city=delhi"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200', function() { pm.response.to.have.status(200); });",
+              "const hotels = pm.response.json();",
+              "pm.test('Response is an array', function() { pm.expect(hotels).to.be.an('array'); });",
+              "const names = hotels.map(h => h.name.toLowerCase());",
+              "pm.test('No duplicate hotels', function() { pm.expect(new Set(names).size).to.eql(names.length); });",
+              "const holtin = hotels.find(h => h.name === 'Holtin');",
+              "pm.test('Cheapest Holtin selected', function() { pm.expect(holtin.price).to.eql(5340); pm.expect(holtin.supplier).to.eql('Supplier B'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Get Hotels - Price Filter",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/hotels?city=delhi&minPrice=5000&maxPrice=6000"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200', function() { pm.response.to.have.status(200); });",
+              "pm.response.json().forEach(h => pm.expect(h.price).to.be.within(5000, 6000));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Get Hotels - No Results",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/hotels?city=chennai"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200', function() { pm.response.to.have.status(200); });",
+              "pm.test('Empty array', function() { pm.expect(pm.response.json()).to.eql([]); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Supplier A",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/supplierA/hotels?city=delhi"
+      }
+    },
+    {
+      "name": "Supplier B",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/supplierB/hotels?city=delhi"
+      }
+    },
+    {
+      "name": "Health Check",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/health"
+      }
+    }
+  ]
+}
